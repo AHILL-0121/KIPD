@@ -1,5 +1,6 @@
 'use client';
 
+import { RoleAvatar } from '@/components/ui/role-avatar';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -116,9 +117,7 @@ export default function StaffPage() {
               <Card key={member.id} hover>
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-full bg-gradient-to-br from-amber to-terra flex items-center justify-center text-white font-bold text-lg">
-                      {member.name.charAt(0)}
-                    </div>
+                    <RoleAvatar role={member.role} size={48} />
                     <div>
                       <h3 className="font-semibold text-ink">{member.name}</h3>
                       <p className="text-sm text-ink-muted">{member.email}</p>
