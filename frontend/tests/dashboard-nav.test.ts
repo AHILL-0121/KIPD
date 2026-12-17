@@ -10,7 +10,7 @@ describe('sidebar groups', () => {
       'Home: Home',
       'Hotel: Rooms, Bookings, Billing',
       'Restaurant: Menu, Orders, Kitchen Display, Inventory, Billing',
-      'Manage: Staff, Finance, Analytics, Settings',
+      'Manage: Staff, Finance, Ledger, Analytics, Settings',
     ]);
   });
 
@@ -22,8 +22,8 @@ describe('sidebar groups', () => {
   });
 
   it('each role sees only its own pages', () => {
-    expect(labels('both', 'front_desk')).toEqual(['Home: Home', 'Hotel: Rooms, Bookings, Billing', 'Restaurant: Billing']); // the cashier for both
-    expect(labels('both', 'cashier')).toEqual(['Restaurant: Billing']); // optional restaurant-billing-only cashier
+    expect(labels('both', 'front_desk')).toEqual(['Home: Home', 'Hotel: Rooms, Bookings, Billing', 'Restaurant: Billing', 'Manage: Ledger']); // the cashier for both
+    expect(labels('both', 'cashier')).toEqual(['Restaurant: Billing', 'Manage: Ledger']); // optional restaurant-billing-only cashier
     expect(labels('both', 'waiter')).toEqual(['Restaurant: Orders, Kitchen Display']); // the kitchen board, but no billing
     expect(labels('both', 'kitchen')).toEqual(['Restaurant: Kitchen Display']);
     expect(labels('both', 'manager')).toEqual(labels('both', 'owner'));
@@ -31,9 +31,9 @@ describe('sidebar groups', () => {
 
   it('per-person area access restricts visible pages for staff', () => {
     // front desk assigned hotel only
-    expect(labels('both', 'front_desk', 'hotel')).toEqual(['Home: Home', 'Hotel: Rooms, Bookings, Billing']);
+    expect(labels('both', 'front_desk', 'hotel')).toEqual(['Home: Home', 'Hotel: Rooms, Bookings, Billing', 'Manage: Ledger']);
     // front desk assigned restaurant only
-    expect(labels('both', 'front_desk', 'restaurant')).toEqual(['Home: Home', 'Restaurant: Billing']);
+    expect(labels('both', 'front_desk', 'restaurant')).toEqual(['Home: Home', 'Restaurant: Billing', 'Manage: Ledger']);
     // waiter assigned hotel only has no restaurant items
     expect(labels('both', 'waiter', 'hotel')).toEqual([]);
     // waiter assigned restaurant has restaurant items
@@ -95,7 +95,7 @@ describe('breadcrumbs', () => {
   });
 
   it('a restaurant-only business bills only under Restaurant, and a hotel-only one only under Hotel', () => {
-    expect(labels('restaurant', 'front_desk')).toEqual(['Home: Home', 'Restaurant: Billing']);
+    expect(labels('restaurant', 'front_desk')).toEqual(['Home: Home', 'Restaurant: Billing', 'Manage: Ledger']);
     expect(labels('hotel', 'front_desk')).toEqual(['Home: Home', 'Hotel: Rooms, Bookings, Billing']);
     expect(canOpen('/dashboard/billing/hotel', 'restaurant', 'owner')).toBe(false);
     expect(canOpen('/dashboard/billing/restaurant', 'hotel', 'owner')).toBe(false);

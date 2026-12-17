@@ -7,6 +7,7 @@ import { ROLES, requireArea, requireTenant } from '@/lib/auth';
 import { HttpError, assertUuid, handleError, notFound, parseJson } from '@/lib/http';
 import { MANUAL_METHODS } from '@/lib/payment-settings';
 import { writeTenantAudit } from '@/lib/audit';
+import { actorLabel } from '@/lib/people';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -47,7 +48,7 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
           method: r.method,
           reference: r.reference,
           reason: r.reason,
-          processedBy: r.processedBy,
+          processedBy: actorLabel(r.processedBy),
           createdAt: r.createdAt,
         })),
     );

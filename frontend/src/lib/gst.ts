@@ -44,6 +44,8 @@ export const taxSettingsSchema = z.object({
   /** none: no GST on rooms (not registered, or you add it yourself). slab: by room price. flat: one rate for every room. */
   roomGst: z.enum(['none', 'slab', 'flat']).default('none'),
   flatPercent: z.number().min(0).max(28).default(0),
+  /** GST on food and drink bills, as one rate (5 means 2.5% CGST + 2.5% SGST). 0 charges no GST. */
+  foodGstPercent: z.number().min(0).max(28).default(5),
   /** The prices you enter for room types already include GST, so GST is taken out of them instead of added on top. */
   ratesIncludeTax: z.boolean().default(false),
   /** Up to four letters or digits. The full number is PREFIX/26-27/0001, which stays within the 16 characters GST allows. */

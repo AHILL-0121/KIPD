@@ -25,10 +25,11 @@ export function TaxSettingsCard() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [s, setS] = useState<TaxSettings>(EMPTY);
   const [flat, setFlat] = useState('0');
+  const [food, setFood] = useState('5');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const apply = (d: TaxSettings) => { setS(d); setFlat(String(d.flatPercent)); };
+  const apply = (d: TaxSettings) => { setS(d); setFlat(String(d.flatPercent)); setFood(String(d.foodGstPercent)); };
 
   useEffect(() => {
     fetch('/api/settings/tax')
@@ -46,7 +47,7 @@ export function TaxSettingsCard() {
     setS(prev => ({ ...prev, gstin, stateCode: GST_STATES.some(st => st.code === gstin.slice(0, 2)) ? gstin.slice(0, 2) : prev.stateCode }));
   };
 
-  const candidate = { ...s, flatPercent: Number(flat) };
+  const candidate = { ...s, flatPercent: Number(flat), foodGstPercent: food.trim() === '' ? Number.NaN : Number(food) };
   const check = taxSettingsSchema.safeParse(candidate);
   const problem = check.success ? '' : check.error.issues[0]?.message ?? '';
 
@@ -148,6 +149,13 @@ export function TaxSettingsCard() {
               </div>
             );
           })()}
+        </div>
+
+        <div className="max-w-sm">
+          <Input label="GST on food and drinks (%)" type="number" inputMode="decimal" min={0} max={28} step="0.5" value={food} onChange={(e) => { setMessage(null); setFood(e.target.value); }} />
+          <p className="mt-1.5 text-sm text-ink-muted">
+            Added to restaurant bills and split equally into CGST and SGST{Number(food) > 0 ? ` (${Number(food) / 2}% each)` : ''}. Enter 0 if you do not charge GST on food. Bills already settled keep the tax they were charged.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

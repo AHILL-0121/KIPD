@@ -51,6 +51,9 @@ export const tenants = pgTable('tenants', {
   propertySettings: jsonb('property_settings').notNull().default(sql`'{}'::jsonb`),
   // Settings > Receipt layout: header, subtext and footer printed on bills. {} = defaults.
   receiptSettings: jsonb('receipt_settings').notNull().default(sql`'{}'::jsonb`),
+  // Settings > Kitchen: does this business run a Kitchen Display? Many do not (printed slips, or the waiter calls it out).
+  // When false the screen is hidden and the orders screen lets staff mark an order served without the kitchen step.
+  kdsEnabled: boolean('kds_enabled').notNull().default(true),
   deletedAt: tstz('deleted_at'), // soft delete: set instead of removing the row
   createdAt: tstz('created_at').defaultNow().notNull(),
   updatedAt: tstz('updated_at').defaultNow().notNull(),
@@ -322,7 +325,7 @@ export const bills = pgTable('bills', {
   guestId: uuid('guest_id').notNull(),
   totalAmount: decimal('total_amount', { precision: 10, scale: 2 }).notNull(),
   paidAmount: decimal('paid_amount', { precision: 10, scale: 2 }).default('0'),
-  status: text('status').notNull().default('open'), // open, partial, paid, void (a cancelled booking's bill), posted (charged to a room)
+  status: text('status').notNull().default('open'), // open, partial, paid, void (a cancelled booking's bill), posted (charged to a room), on_account (put on a customer's ledger account)
   itemsBreakdown: jsonb('items_breakdown'),
   // The tax invoice for a stay bill, once issued. The number, date and a frozen copy of who billed whom (data) are set
   // together in one statement and never change, so a later edit to Settings cannot rewrite an invoice already given out.
@@ -345,7 +348,7 @@ export const bills = pgTable('bills', {
   index('idx_bills_guest').on(t.guestId),
   // A booking has at most one live stay bill, so confirming twice (or two staff at once) cannot bill a stay twice.
   uniqueIndex('bills_live_stay_uq').on(t.tenantId, t.bookingId).where(sql`${t.kind} = 'stay' and ${t.status} <> 'void'`),
-  check('bills_status_check', sql`${t.status} in ('open','paid','partial','void','posted')`),
+  check('bills_status_check', sql`${t.status} in ('open','paid','partial','void','posted','on_account')`),
   check('bills_posted_check', sql`(${t.status} = 'posted') = (${t.postedToBillId} is not null)`),
   check('bills_kind_check', sql`${t.kind} in ('stay','restaurant')`),
   check('bills_stay_booking_check', sql`${t.kind} <> 'stay' or ${t.bookingId} is not null`),
@@ -413,6 +416,61 @@ export const payments = pgTable('payments', {
   uniqueIndex('payments_razorpay_payment_uq').on(t.razorpayPaymentId).where(sql`${t.razorpayPaymentId} is not null`),
   check('payments_method_check', sql`${t.method} in ('cash','upi','card','bank_transfer','razorpay','stripe')`),
   check('payments_amount_check', sql`${t.amount} > 0`),
+]);
+
+/**
+ * Customer ledger: regular customers who are allowed to pay later. One account per customer (their phone number is the
+ * key). What an account owes is never stored as a number: it is the sum of its ledger_entries, so it cannot drift.
+ */
+export const ledgerAccounts = pgTable('ledger_accounts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+  code: integer('code').notNull(), // the 4-digit customer ID staff type at billing (1001, 1002, ...), unique within a business
+  name: text('name').notNull(),
+  phone: text('phone').notNull(), // digits only, 10 digits for an Indian mobile number
+  creditLimit: decimal('credit_limit', { precision: 10, scale: 2 }), // null = no limit
+  notes: text('notes'),
+  isActive: boolean('is_active').notNull().default(true), // an inactive account keeps its history but takes no new charges
+  shareToken: text('share_token'), // the address of the customer's public statement page; made on first use, replaced to revoke
+  createdAt: tstz('created_at').defaultNow().notNull(),
+}, (t) => [
+  unique('ledger_accounts_tenant_id_uq').on(t.tenantId, t.id),
+  uniqueIndex('ledger_accounts_phone_uq').on(t.tenantId, t.phone),
+  uniqueIndex('ledger_accounts_code_uq').on(t.tenantId, t.code),
+  uniqueIndex('ledger_accounts_share_token_uq').on(t.shareToken).where(sql`${t.shareToken} is not null`),
+  check('ledger_accounts_code_check', sql`${t.code} between 1000 and 9999`),
+  index('idx_ledger_accounts_tenant').on(t.tenantId),
+  check('ledger_accounts_limit_check', sql`${t.creditLimit} is null or ${t.creditLimit} >= 0`),
+]);
+
+/**
+ * Append-only. `amount` is signed from the customer's side: a charge is positive (they owe more), a payment is negative
+ * (they owe less), an adjustment is either (a write-off is negative). Mistakes are corrected with a new adjustment,
+ * never by editing or deleting a row.
+ */
+export const ledgerEntries = pgTable('ledger_entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+  accountId: uuid('account_id').notNull(),
+  kind: text('kind').notNull(), // charge (a bill put on the account), payment (money received), adjustment
+  amount: decimal('amount', { precision: 10, scale: 2 }).notNull(),
+  billId: uuid('bill_id'), // set on a charge
+  method: text('method'), // set on a payment: cash, upi, card, bank_transfer
+  reference: text('reference'),
+  note: text('note'),
+  recordedBy: text('recorded_by'),
+  recordedByUserId: text('recorded_by_user_id'),
+  createdAt: tstz('created_at').defaultNow().notNull(),
+}, (t) => [
+  unique('ledger_entries_tenant_id_uq').on(t.tenantId, t.id),
+  foreignKey({ name: 'fk_ledger_entries_account', columns: [t.tenantId, t.accountId], foreignColumns: [ledgerAccounts.tenantId, ledgerAccounts.id] }),
+  foreignKey({ name: 'fk_ledger_entries_bill', columns: [t.tenantId, t.billId], foreignColumns: [bills.tenantId, bills.id] }),
+  index('idx_ledger_entries_account').on(t.accountId, t.createdAt),
+  // A bill can be put on an account once.
+  uniqueIndex('ledger_entries_bill_charge_uq').on(t.tenantId, t.billId).where(sql`${t.kind} = 'charge'`),
+  check('ledger_entries_kind_check', sql`${t.kind} in ('charge','payment','adjustment')`),
+  check('ledger_entries_shape_check', sql`(${t.kind} = 'charge' and ${t.amount} > 0 and ${t.billId} is not null) or (${t.kind} = 'payment' and ${t.amount} < 0 and ${t.method} is not null) or (${t.kind} = 'adjustment' and ${t.amount} <> 0)`),
+  check('ledger_entries_method_check', sql`${t.method} is null or ${t.method} in ('cash','upi','card','bank_transfer')`),
 ]);
 
 /**
@@ -692,6 +750,15 @@ export const tenantAuditLogsRelations = relations(tenantAuditLogs, ({ one }) => 
 
 export const creditNotesRelations = relations(creditNotes, ({ one }) => ({
   bill: one(bills, { fields: [creditNotes.billId], references: [bills.id] }),
+}));
+
+export const ledgerAccountsRelations = relations(ledgerAccounts, ({ many }) => ({
+  entries: many(ledgerEntries),
+}));
+
+export const ledgerEntriesRelations = relations(ledgerEntries, ({ one }) => ({
+  account: one(ledgerAccounts, { fields: [ledgerEntries.accountId], references: [ledgerAccounts.id] }),
+  bill: one(bills, { fields: [ledgerEntries.billId], references: [bills.id] }),
 }));
 
 export const paymentsRelations = relations(payments, ({ one }) => ({

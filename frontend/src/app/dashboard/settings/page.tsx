@@ -13,6 +13,7 @@ import { useAppMessages } from '@/components/ui/i18n-provider';
 import { PaymentSettingsCard } from '@/components/settings/payment-settings-card';
 import { RazorpayConnectionCard } from '@/components/settings/razorpay-connection-card';
 import { TaxSettingsCard } from '@/components/settings/tax-settings-card';
+import { KitchenSettingsCard } from '@/components/settings/kitchen-settings-card';
 import {
   Settings as SettingsIcon,
   Building2,
@@ -27,7 +28,7 @@ import { useEffect } from 'react';
 
 export default function SettingsPage() {
   const m = useAppMessages();
-  const { reload: reloadTenantInfo } = useTenantInfo();
+  const { info: tenantInfo, reload: reloadTenantInfo } = useTenantInfo();
   const [propertySettings, setPropertySettings] = useState({
     name: '',
     checkInTime: '14:00',
@@ -237,6 +238,9 @@ export default function SettingsPage() {
             </Button>
           </div>
         </Card>
+
+        {/* Kitchen: only a business with a restaurant has one */}
+        {tenantInfo?.type !== 'hotel' && <KitchenSettingsCard />}
 
         {/* Payments */}
         <PaymentSettingsCard />

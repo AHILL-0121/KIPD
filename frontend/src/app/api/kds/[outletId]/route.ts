@@ -5,6 +5,7 @@ import { orders } from '@/db/schema';
 import { ROLES, requireTenant } from '@/lib/auth';
 import { handleError } from '@/lib/http';
 import { ownedOutlet } from '@/lib/tenant-scope';
+import { requireKdsEnabled } from '@/lib/kitchen-settings';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -12,6 +13,7 @@ export const revalidate = 0;
 export async function GET(_request: Request, { params }: { params: { outletId: string } }) {
   try {
     const { tenantId } = await requireTenant(ROLES.kitchen, 'restaurant');
+    await requireKdsEnabled(tenantId);
     // 404 unless this outlet belongs to the caller's tenant (previously any outlet id worked).
     const outlet = await ownedOutlet(tenantId, params.outletId);
 

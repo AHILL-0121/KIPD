@@ -6,6 +6,7 @@ export const BILL_STATUS: Record<string, { label: string; tone: StatusTone }> = 
   partial: { label: 'Part paid', tone: 'amber' },
   paid: { label: 'Paid', tone: 'sage' },
   posted: { label: 'Charged to room', tone: 'stone' }, // a restaurant bill moved onto a guest's stay; not listed
+  on_account: { label: 'On account', tone: 'stone' }, // put on a regular customer's ledger account, to be paid later
   void: { label: 'Cancelled', tone: 'stone' }, // the bill of a cancelled booking; not listed, but named if one ever shows
 };
 

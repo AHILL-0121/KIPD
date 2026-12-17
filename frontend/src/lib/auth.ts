@@ -6,6 +6,7 @@ import { tenants, staff } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { HttpError, forbidden, unauthorized } from '@/lib/http';
 import { IMPERSONATE_COOKIE, verifyImpersonateTokenMeta } from '@/lib/impersonate';
+import { displayName } from '@/lib/people';
 
 export type Role = 'owner' | 'manager' | 'front_desk' | 'waiter' | 'kitchen' | 'cashier';
 
@@ -103,7 +104,8 @@ export async function getTenantContext(): Promise<TenantContext | null> {
     const isPlatformAdmin = user.publicMetadata?.platform_admin === true;
     const tenantId = user.publicMetadata?.tenant_id as string | undefined;
 
-    const userName = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.emailAddresses?.[0]?.emailAddress || 'User';
+    // Never an email address: a person with no name on their profile is shown by their role (see displayName below).
+    const profileName = [user.firstName, user.lastName].filter(Boolean).join(' ');
 
     let contextData: TenantContext | null = null;
 
@@ -114,7 +116,7 @@ export async function getTenantContext(): Promise<TenantContext | null> {
           tenantId: imp.tenantId,
           userId,
           role: 'owner',
-          userName,
+          userName: displayName(profileName, 'owner'),
           isPlatformAdmin: true,
           isImpersonating: true,
           impersonateExpiresAt: imp.expiresAt,
@@ -127,7 +129,7 @@ export async function getTenantContext(): Promise<TenantContext | null> {
         tenantId: '',
         userId,
         role: 'platform_admin',
-        userName,
+        userName: displayName(profileName, 'platform_admin'),
         isPlatformAdmin: true,
         tenantStatus: 'active',
         timezone: DEFAULT_TZ,
@@ -144,7 +146,7 @@ export async function getTenantContext(): Promise<TenantContext | null> {
         tenantId,
         userId,
         role,
-        userName: staffRecord?.name || userName,
+        userName: displayName(staffRecord?.name || profileName, role),
         isPlatformAdmin: false,
         areas,
         ...(await tenantStateOf(tenantId)),
@@ -169,7 +171,7 @@ export async function getTenantContext(): Promise<TenantContext | null> {
       tenantId: staffRecord.tenantId,
       userId,
       role: staffRecord.role,
-      userName: staffRecord.name || userName,
+      userName: displayName(staffRecord.name || profileName, staffRecord.role),
       isPlatformAdmin: false,
       areas: (staffRecord.areas as 'hotel' | 'restaurant' | 'both' | undefined) ?? 'both',
       ...(await tenantStateOf(staffRecord.tenantId)),

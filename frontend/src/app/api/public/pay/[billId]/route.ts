@@ -18,7 +18,7 @@ const createIntentSchema = z.object({
 
 async function loadPublicBill(billId: string) {
   const [bill] = await db.select().from(bills).where(eq(bills.id, billId)).limit(1);
-  if (!bill || bill.kind !== 'restaurant' || bill.status === 'void' || bill.status === 'posted') {
+  if (!bill || bill.kind !== 'restaurant' || bill.status === 'void' || bill.status === 'posted' || bill.status === 'on_account') {
     throw notFound('Bill');
   }
 

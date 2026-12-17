@@ -11,6 +11,7 @@ import {
   ChefHat,
   Package,
   IndianRupee,
+  BookUser,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -30,7 +31,12 @@ export interface NavItem {
   area: Area;
   types: TenantType[]; // which tenant types see this item
   roles: StaffRole[]; // which roles see this item
+  /** Hidden when the business has switched this feature off in Settings. */
+  feature?: 'kds';
 }
+
+/** Switches a business can turn off. A missing key means the feature is on. */
+export interface NavFeatures { kds?: boolean }
 
 const ALL: TenantType[] = ['hotel', 'restaurant', 'both'];
 
@@ -41,12 +47,14 @@ export const navigation: NavItem[] = [
   { name: 'Billing', short: 'Hotel bills', href: '/dashboard/billing/hotel', icon: Receipt, area: 'hotel', types: ['hotel', 'both'], roles: ['owner', 'manager', 'front_desk'] },
   { name: 'Menu', href: '/dashboard/restaurant', icon: UtensilsCrossed, area: 'restaurant', types: ['restaurant', 'both'], roles: ['owner', 'manager'] },
   { name: 'Orders', href: '/dashboard/orders', icon: QrCode, area: 'restaurant', types: ['restaurant', 'both'], roles: ['owner', 'manager', 'waiter'] },
-  { name: 'Kitchen Display', href: '/dashboard/kds', icon: ChefHat, area: 'restaurant', types: ['restaurant', 'both'], roles: ['owner', 'manager', 'waiter', 'kitchen'] },
+  { name: 'Kitchen Display', href: '/dashboard/kds', icon: ChefHat, area: 'restaurant', types: ['restaurant', 'both'], roles: ['owner', 'manager', 'waiter', 'kitchen'], feature: 'kds' },
   { name: 'Inventory', href: '/dashboard/restaurant/inventory', icon: Package, area: 'restaurant', types: ['restaurant', 'both'], roles: ['owner', 'manager'] },
   // Front desk collects restaurant bills too (the waiter sends them over); optional cashier role is restaurant billing only.
   { name: 'Billing', short: 'Food bills', href: '/dashboard/billing/restaurant', icon: Receipt, area: 'restaurant', types: ['restaurant', 'both'], roles: ['owner', 'manager', 'front_desk', 'cashier'] },
   { name: 'Staff', href: '/dashboard/staff', icon: Users, area: 'manage', types: ALL, roles: ['owner', 'manager'] },
   { name: 'Finance', href: '/dashboard/finance', icon: IndianRupee, area: 'manage', types: ALL, roles: ['owner', 'manager'] },
+  // Regular customers who pay later (restaurant bills). Whoever takes payments needs it: the cashier and front desk charge to it and collect on it.
+  { name: 'Ledger', href: '/dashboard/ledger', icon: BookUser, area: 'manage', types: ['restaurant', 'both'], roles: ['owner', 'manager', 'front_desk', 'cashier'] },
   { name: 'Analytics', href: '/dashboard/analytics', icon: BarChart3, area: 'manage', types: ALL, roles: ['owner', 'manager'] },
   { name: 'Settings', href: '/dashboard/settings', icon: Settings, area: 'manage', types: ALL, roles: ['owner', 'manager'] },
 ];
@@ -54,9 +62,10 @@ export const navigation: NavItem[] = [
 export const AREA_LABEL: Record<Area, string> = { home: 'Home', hotel: 'Hotel', restaurant: 'Restaurant', manage: 'Manage' };
 const AREA_ORDER: Area[] = ['home', 'hotel', 'restaurant', 'manage'];
 
-export const visibleNav = (type: TenantType, role: StaffRole, areas: AccessArea = 'both') =>
+export const visibleNav = (type: TenantType, role: StaffRole, areas: AccessArea = 'both', features: NavFeatures = {}) =>
   navigation.filter((i) => {
     if (!i.types.includes(type) || !i.roles.includes(role)) return false;
+    if (i.feature && features[i.feature] === false) return false;
     if (areas === 'both' || role === 'owner' || role === 'manager') return true;
     if (i.area === 'home' || i.area === 'manage') return true;
     return i.area === areas;
@@ -70,8 +79,8 @@ export function navGroups(items: NavItem[]) {
 }
 
 /** Where this person starts: owner, manager and front desk on Home, a waiter on Orders, kitchen on the Kitchen Display. */
-export const landingFor = (type: TenantType, role: StaffRole, areas: AccessArea = 'both') =>
-  visibleNav(type, role, areas)[0]?.href ?? '/dashboard';
+export const landingFor = (type: TenantType, role: StaffRole, areas: AccessArea = 'both', features: NavFeatures = {}) =>
+  visibleNav(type, role, areas, features)[0]?.href ?? '/dashboard';
 
 const NESTED_ROUTE_ALIASES: [string, string][] = [
   ['/dashboard/hotel/rooms', '/dashboard/rooms'],
@@ -93,7 +102,7 @@ function canonicalPath(pathname: string): string {
 }
 
 /** A page this person has no menu entry for is not theirs to open. Pages that are not in the menu are left alone. */
-export function canOpen(pathname: string, type: TenantType, role: StaffRole, areas: AccessArea = 'both') {
+export function canOpen(pathname: string, type: TenantType, role: StaffRole, areas: AccessArea = 'both', features: NavFeatures = {}) {
   const path = canonicalPath(pathname);
   if (path === '/dashboard/hotel' || path.startsWith('/dashboard/hotel/')) {
     return (
@@ -106,7 +115,7 @@ export function canOpen(pathname: string, type: TenantType, role: StaffRole, are
   const item = path === home.href
     ? home
     : navigation.slice(1).find(i => path === i.href || path.startsWith(`${i.href}/`));
-  return !item || visibleNav(type, role, areas).includes(item);
+  return !item || visibleNav(type, role, areas, features).includes(item);
 }
 
 const CRUMB_LABELS: Record<string, string> = { qr: 'Table QR codes', guests: 'Guests', inventory: 'Inventory' };
@@ -116,9 +125,9 @@ const UUID_START = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
  * "/dashboard/rooms" is Home > Hotel > Rooms, and "/dashboard/restaurant/qr" is Home > Restaurant > Menu > Table QR codes.
  * Hotel and Restaurant link to the first page of that area this person can open. IDs in the path are skipped.
  */
-export function crumbsFor(pathname: string | null, type: TenantType, role: StaffRole, areas: AccessArea = 'both') {
-  const visible = visibleNav(type, role, areas);
-  const crumbs = [{ label: 'Home', href: landingFor(type, role, areas) }];
+export function crumbsFor(pathname: string | null, type: TenantType, role: StaffRole, areas: AccessArea = 'both', features: NavFeatures = {}) {
+  const visible = visibleNav(type, role, areas, features);
+  const crumbs = [{ label: 'Home', href: landingFor(type, role, areas, features) }];
   const rawPath = pathname ?? '/dashboard';
   if (rawPath === '/dashboard' || rawPath === '/dashboard/') return crumbs;
 

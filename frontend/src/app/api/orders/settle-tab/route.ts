@@ -7,6 +7,7 @@ import { ROLES, requireTenant } from '@/lib/auth';
 import { badRequest, handleError, parseJson } from '@/lib/http';
 import { broadcastOrderUpdate } from '@/lib/realtime';
 import { ownedTable } from '@/lib/tenant-scope';
+import { getTaxSettings } from '@/lib/tax-settings';
 
 const schema = z.object({
   tableId: z.string().uuid().optional(),
@@ -15,8 +16,6 @@ const schema = z.object({
 }).refine(data => data.tableId || data.orderId, {
   message: 'Either tableId or orderId is required',
 });
-
-const GST_HALF = 0.025; // 2.5% CGST + 2.5% SGST. Hard-coded for now (checklist section 7).
 
 export async function POST(request: NextRequest) {
   try {
@@ -57,10 +56,13 @@ export async function POST(request: NextRequest) {
         else itemsMap.set(name, { qty: item.quantity, rate, amt, name });
       }
     }
-    const cgst = Number((subtotal * GST_HALF).toFixed(2));
-    const sgst = Number((subtotal * GST_HALF).toFixed(2));
+    // The food GST rate is the one set in Settings > Tax & invoices, split equally into CGST and SGST.
+    const gstRate = (await getTaxSettings(tenantId)).foodGstPercent;
+    const half = gstRate / 200;
+    const cgst = Number((subtotal * half).toFixed(2));
+    const sgst = Number((subtotal * half).toFixed(2));
     const total = Math.round(subtotal + cgst + sgst);
-    const receipt = { subtotal, cgst, sgst, total, items: Array.from(itemsMap.values()) };
+    const receipt = { subtotal, cgst, sgst, gstRate, total, items: Array.from(itemsMap.values()) };
 
     // Anonymous walk-ins are billed to one placeholder guest per tenant.
     // Race-safe: the unique index on (tenant, lower(email)) means two simultaneous first-ever settles

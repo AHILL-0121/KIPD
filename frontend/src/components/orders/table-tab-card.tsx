@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Plus, Receipt } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { formatCurrency } from '@/lib/currency';
-import { orderStatus } from '@/lib/order-status';
+import { canMarkServed, orderStatus } from '@/lib/order-status';
 import type { TableTab } from './types';
 
 interface TableTabCardProps {
@@ -14,6 +14,8 @@ interface TableTabCardProps {
   onAddMore: (tableId: string) => void;
   onSettle: (tab: TableTab) => void;
   onUpdateStatus: (orderId: string, status: string) => void;
+  /** False when the business has no Kitchen Display: orders can then be served straight away. */
+  kdsEnabled?: boolean;
 }
 
 export function TableTabCard({
@@ -21,6 +23,7 @@ export function TableTabCard({
   onAddMore,
   onSettle,
   onUpdateStatus,
+  kdsEnabled = true,
 }: TableTabCardProps) {
   return (
     <Card hover={false}>
@@ -80,7 +83,7 @@ export function TableTabCard({
                 Note: {ticket.specialInstructions}
               </p>
             )}
-            {ticket.status === 'ready' && (
+            {canMarkServed(ticket.status, kdsEnabled) && (
               <Button
                 size="sm"
                 variant="sage"

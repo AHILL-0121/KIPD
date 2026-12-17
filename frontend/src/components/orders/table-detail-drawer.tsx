@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatDistanceToNow } from 'date-fns';
 import { formatCurrency } from '@/lib/currency';
-import { orderStatus } from '@/lib/order-status';
+import { canMarkServed, orderStatus } from '@/lib/order-status';
 import type { TableTab } from './types';
 
 interface TableDetailDrawerProps {
@@ -17,6 +17,8 @@ interface TableDetailDrawerProps {
   onUpdateStatus: (orderId: string, status: string) => void;
   onMergeTable?: (tab: TableTab) => void;
   canMerge?: boolean;
+  /** False when the business has no Kitchen Display: orders can then be served straight away. */
+  kdsEnabled?: boolean;
 }
 
 export function TableDetailDrawer({
@@ -27,6 +29,7 @@ export function TableDetailDrawer({
   onUpdateStatus,
   onMergeTable,
   canMerge = false,
+  kdsEnabled = true,
 }: TableDetailDrawerProps) {
   if (!tab) return null;
 
@@ -116,7 +119,7 @@ export function TableDetailDrawer({
                     Note: {ticket.specialInstructions}
                   </p>
                 )}
-                {ticket.status === 'ready' && (
+                {canMarkServed(ticket.status, kdsEnabled) && (
                   <Button
                     size="sm"
                     variant="sage"

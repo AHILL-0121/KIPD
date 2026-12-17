@@ -24,6 +24,8 @@ export default authMiddleware({
     '/book/(.*)',
     '/menu/(.*)',
     '/pay/(.*)',
+    // A customer's own account statement, opened from the link sent to them. The link's token is the key.
+    '/s/(.*)',
     '/privacy',
     '/terms',
     '/offline',
