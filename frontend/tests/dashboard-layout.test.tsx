@@ -14,8 +14,14 @@ function signedInAs(role: string, type = 'both') {
 }
 const sidebar = () => screen.getByRole('navigation', { name: 'Main' });
 
-beforeEach(() => { replace.mockClear(); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+beforeEach(() => {
+  replace.mockClear();
+  // The first-run role tour is a dialog too; mark every tour as seen so it never competes with the dialogs under test.
+  for (const role of ['kitchen', 'waiter', 'cashier', 'front_desk', 'manager', 'owner', 'platform_admin']) {
+    localStorage.setItem(`kipd-tour-seen:${role}`, '1');
+  }
+});
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
 describe('dashboard layout', () => {
   it('groups the sidebar by area and shows Home > Hotel > Rooms', async () => {
