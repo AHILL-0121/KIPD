@@ -14,8 +14,14 @@ function signedInAs(role: string, type = 'both') {
 }
 const sidebar = () => screen.getByRole('navigation', { name: 'Main' });
 
-beforeEach(() => { replace.mockClear(); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+beforeEach(() => {
+  replace.mockClear();
+  // The first-run role tour is a dialog too; mark every tour as seen so it never competes with the dialogs under test.
+  for (const role of ['kitchen', 'waiter', 'cashier', 'front_desk', 'manager', 'owner', 'platform_admin']) {
+    localStorage.setItem(`kipd-tour-seen:${role}`, '1');
+  }
+});
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
 describe('dashboard layout', () => {
   it('groups the sidebar by area and shows Home > Hotel > Rooms', async () => {
@@ -69,8 +75,9 @@ describe('dashboard layout', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id: 't1', name: 'Orchid Bay', type: 'both', role: 'owner', userName: 'sa.education5211@gmail.com' }))));
     render(<DashboardLayout><p>page</p></DashboardLayout>);
     await screen.findByRole('navigation', { name: 'Breadcrumb' });
-    // Only desktop sidebar renders the email, mobile banner suppresses it
-    expect(screen.getAllByText('sa.education5211@gmail.com').length).toBe(1);
+    // An email address is never shown as a name, anywhere: the person is shown by their role instead
+    expect(screen.queryByText('sa.education5211@gmail.com')).toBeNull();
+    expect(screen.getAllByText('Owner').length).toBeGreaterThan(0);
   });
 
   it('opens mobile More drawer cleanly with all secondary nav items including Analytics and Settings', async () => {

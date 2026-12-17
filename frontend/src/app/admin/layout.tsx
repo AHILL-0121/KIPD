@@ -4,6 +4,8 @@ import { ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { UserButton, useClerk } from '@clerk/nextjs';
+import { RoleAvatar } from '@/components/ui/role-avatar';
+import { RoleTour, ReplayTourButton } from '@/components/ui/role-tour';
 import {
   Building2,
   Users,
@@ -45,6 +47,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-cream">
+      <RoleTour role="platform_admin" />
       {/* Mobile Top Header */}
       <header className="md:hidden sticky top-0 z-30 h-14 bg-white border-b border-stone-200 px-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -65,7 +68,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             </span>
           </div>
         </div>
-        <UserButton afterSignOutUrl="/sign-in" />
+        <div className="relative w-8 h-8 flex-shrink-0">
+          <RoleAvatar role="platform_admin" size={32} wiggleOnHover />
+          <div className="absolute inset-0 opacity-0 overflow-hidden rounded-full">
+            <UserButton afterSignOutUrl="/sign-in" />
+          </div>
+        </div>
       </header>
 
       {/* Mobile Drawer */}
@@ -177,13 +185,19 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
         <div className="p-4 border-t border-stone-200 h-[76px] flex items-center">
           <div className={`flex items-center gap-3 w-full ${isCollapsed ? 'justify-center' : 'px-2'}`}>
+            <div className="relative w-8 h-8 flex-shrink-0">
+          <RoleAvatar role="platform_admin" size={32} wiggleOnHover />
+          <div className="absolute inset-0 opacity-0 overflow-hidden rounded-full">
             <UserButton afterSignOutUrl="/sign-in" />
+          </div>
+        </div>
             {!isCollapsed && (
               <>
                 <div className="flex-1 min-w-0 overflow-hidden">
                   <div className="text-sm font-medium text-ink truncate">Admin</div>
                   <div className="text-xs text-ink-muted">Platform Admin</div>
                 </div>
+                <ReplayTourButton />
                 <button
                   onClick={() => signOut(() => router.push('/sign-in'))}
                   title="Log out"

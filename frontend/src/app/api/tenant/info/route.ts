@@ -59,6 +59,7 @@ export async function GET(request: NextRequest) {
       isPlatformAdmin: Boolean(context.isPlatformAdmin),
       impersonating: Boolean(context.isImpersonating),
       impersonateExpiresAt: context.impersonateExpiresAt ?? null,
+      kdsEnabled: tenant.kdsEnabled,
       outlets: tenantOutlets.map(o => ({ id: o.id, name: o.name })),
     });
   } catch (error) {

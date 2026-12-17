@@ -97,7 +97,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
       const taxRate = Number(breakdown.subtotal) > 0
         ? (Number(breakdown.cgst ?? 0) + Number(breakdown.sgst ?? 0)) / Number(breakdown.subtotal)
-        : 0.05;
+        : 0;
 
       let allocatedPaise = 0;
       body.splits.forEach((group, idx) => {

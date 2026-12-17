@@ -65,6 +65,9 @@ export default function RestaurantOverviewPage() {
   const takeawayCount = openOrders.filter((o) => o.type === 'take_away').length;
   const kitchenQueue = openOrders.filter((o) => ['new', 'acknowledged', 'preparing'].includes(o.status)).length;
   const readyOrders = openOrders.filter((o) => o.status === 'ready').length;
+  const kdsEnabled = info?.kdsEnabled !== false;
+  // No Kitchen Display: there is no kitchen queue, only orders placed and not yet served.
+  const awaitingService = openOrders.filter((o) => ['new', 'acknowledged', 'preparing', 'ready'].includes(o.status)).length;
   const kdsHref =
     selectedOutletId !== 'all'
       ? `/dashboard/kds/${selectedOutletId}`
@@ -101,13 +104,15 @@ export default function RestaurantOverviewPage() {
             <QrCode className="w-4 h-4 text-amber-deep" aria-hidden="true" />
             {m.nav.orders}
           </Link>
-          <Link
-            href={kdsHref}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-stone-200 text-sm font-medium text-ink hover:border-amber min-h-[44px]"
-          >
-            <ChefHat className="w-4 h-4 text-sage-deep" aria-hidden="true" />
-            {m.nav.kitchenDisplay}
-          </Link>
+          {kdsEnabled && (
+            <Link
+              href={kdsHref}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-stone-200 text-sm font-medium text-ink hover:border-amber min-h-[44px]"
+            >
+              <ChefHat className="w-4 h-4 text-sage-deep" aria-hidden="true" />
+              {m.nav.kitchenDisplay}
+            </Link>
+          )}
           <Link
             href="/dashboard/billing/restaurant"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber text-white text-sm font-medium hover:bg-amber-deep min-h-[44px]"
@@ -135,9 +140,19 @@ export default function RestaurantOverviewPage() {
           <CardIcon variant="terra">
             <ChefHat className="w-5 h-5" aria-hidden="true" />
           </CardIcon>
-          <div className="text-3xl font-bold text-ink mb-1">{kitchenQueue}</div>
-          <div className="text-sm font-medium text-ink-soft">In Kitchen Queue</div>
-          <div className="text-xs text-ink-muted mt-1">{readyOrders} ready to serve</div>
+          {kdsEnabled ? (
+            <>
+              <div className="text-3xl font-bold text-ink mb-1">{kitchenQueue}</div>
+              <div className="text-sm font-medium text-ink-soft">In Kitchen Queue</div>
+              <div className="text-xs text-ink-muted mt-1">{readyOrders} ready to serve</div>
+            </>
+          ) : (
+            <>
+              <div className="text-3xl font-bold text-ink mb-1">{awaitingService}</div>
+              <div className="text-sm font-medium text-ink-soft">Waiting to be Served</div>
+              <div className="text-xs text-ink-muted mt-1">Placed and not yet served</div>
+            </>
+          )}
         </Card>
 
         <Card hover={false}>

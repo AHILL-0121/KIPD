@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/db';
-import { bills, guests } from '@/db/schema';
+import { bills, guests, ledgerAccounts, ledgerEntries } from '@/db/schema';
 import { ROLES, requireTenant, requireArea } from '@/lib/auth';
 import { HttpError, badRequest, forbidden, handleError, parseJson } from '@/lib/http';
 import { ownedBill, ownedBooking } from '@/lib/tenant-scope';
@@ -10,6 +10,7 @@ import { nightsBetween } from '@/lib/stay-bill';
 import { MANUAL_METHODS, getPaymentSettings } from '@/lib/payment-settings';
 import { closePaymentQr, createPaymentLink, createPaymentQr } from '@/lib/razorpay';
 import { getRazorpayAccount } from '@/lib/razorpay-account';
+import { actorResolver } from '@/lib/actors';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -50,10 +51,21 @@ export async function GET(request: NextRequest) {
 
     // Scoped in SQL: only bills of this tenant ever leave the database. Voided bills (cancelled bookings) are not listed.
     const tenantBills = await db.query.bills.findMany({
-      where: (b) => and(eq(b.tenantId, tenantId), inArray(b.status, ['open', 'partial', 'paid']), kind ? eq(b.kind, kind) : undefined),
+      where: (b) => and(eq(b.tenantId, tenantId), inArray(b.status, ['open', 'partial', 'paid', 'on_account']), kind ? eq(b.kind, kind) : undefined),
       with: { guest: true, booking: { with: { room: true } }, payments: true },
       orderBy: (b, { desc }) => [desc(b.createdAt)],
     });
+
+    // Bills put on a customer's account: which account each went to.
+    const onAccountIds = tenantBills.filter((b) => b.status === 'on_account').map((b) => b.id);
+    const charges = onAccountIds.length
+      ? await db.select({ billId: ledgerEntries.billId, accountId: ledgerAccounts.id, name: ledgerAccounts.name })
+          .from(ledgerEntries)
+          .innerJoin(ledgerAccounts, and(eq(ledgerAccounts.tenantId, ledgerEntries.tenantId), eq(ledgerAccounts.id, ledgerEntries.accountId)))
+          .where(and(eq(ledgerEntries.tenantId, tenantId), eq(ledgerEntries.kind, 'charge'), inArray(ledgerEntries.billId, onAccountIds)))
+      : [];
+    const who = await actorResolver(tenantId, tenantBills.flatMap((b) => b.payments.map((p) => p.receivedByUserId)));
+    const accountOf = new Map(charges.map((c) => [c.billId, { id: c.accountId, name: c.name }]));
 
     return NextResponse.json(tenantBills.map((bill) => ({
       id: bill.id,
@@ -64,6 +76,7 @@ export async function GET(request: NextRequest) {
       status: bill.status,
       createdAt: bill.createdAt,
       settledAt: bill.settledAt,
+      account: accountOf.get(bill.id) ?? null,
       receipt: bill.itemsBreakdown || null,
       invoiceNumber: bill.invoiceNumber ?? null,
       stay: bill.booking ? {
@@ -76,7 +89,7 @@ export async function GET(request: NextRequest) {
       payments: bill.payments
         .slice()
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-        .map((p) => ({ id: p.id, amount: Number(p.amount), method: p.method, reference: p.reference, receivedBy: p.receivedBy, note: p.note, createdAt: p.createdAt })),
+        .map((p) => ({ id: p.id, amount: Number(p.amount), method: p.method, reference: p.reference, receivedBy: who(p.receivedBy, p.receivedByUserId), note: p.note, createdAt: p.createdAt })),
       items: [],
     })));
   } catch (error) {

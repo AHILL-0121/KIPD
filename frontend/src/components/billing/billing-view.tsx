@@ -9,7 +9,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import Link from 'next/link';
-import { Receipt, IndianRupee, CheckCircle2, Printer, Link2, Copy, FileText, BedDouble, X, QrCode, Mail, Split, Smartphone } from 'lucide-react';
+import { Receipt, IndianRupee, CheckCircle2, Printer, Link2, Copy, FileText, BedDouble, X, QrCode, Mail, Split, Smartphone, BookUser } from 'lucide-react';
 import { format } from 'date-fns';
 import QRCode from 'qrcode';
 import { formatCurrency } from '@/lib/currency';
@@ -37,7 +37,9 @@ interface Bill {
   guestName: string;
   totalAmount: number;
   paidAmount: number;
-  status: 'open' | 'partial' | 'paid';
+  status: 'open' | 'partial' | 'paid' | 'on_account';
+  /** Set when the bill was put on a regular customer's account to be paid later. */
+  account?: { id: string; name: string } | null;
   createdAt: string;
   settledAt?: string | null;
   receipt?: {
@@ -196,6 +198,18 @@ export function BillingView({ kind }: { kind: BillKind }) {
   const [posting, setPosting] = useState(false);
   const [roomError, setRoomError] = useState('');
 
+  // Put a restaurant bill on a regular customer's account (pay later)
+  interface LedgerOption { id: string; code: number; name: string; phone: string; balance: number; creditLimit: number | null; isActive: boolean }
+  const [showAccount, setShowAccount] = useState(false);
+  const [accounts, setAccounts] = useState<LedgerOption[] | null>(null);
+  const [canOverride, setCanOverride] = useState(false);
+  const [codeInput, setCodeInput] = useState('');
+  const [addingCustomer, setAddingCustomer] = useState(false);
+  const [newCustomer, setNewCustomer] = useState({ name: '', phone: '' });
+  const [overrideLimit, setOverrideLimit] = useState(false);
+  const [charging, setCharging] = useState(false);
+  const [accountError, setAccountError] = useState('');
+
   // The invoice dialog (hotel stays): who the invoice is made out to
   const [showInvoice, setShowInvoice] = useState(false);
   const [issuing, setIssuing] = useState(false);
@@ -301,6 +315,72 @@ export function BillingView({ kind }: { kind: BillKind }) {
         if (open.length === 1) setRoomBillId(open[0].id);
       })
       .catch(() => { setInHouse([]); setRoomError('Could not load the guests who are staying. Close this and try again.'); });
+  };
+
+  const openAccount = () => {
+    setAccountError('');
+    setCodeInput('');
+    setAddingCustomer(false);
+    setNewCustomer({ name: '', phone: '' });
+    setOverrideLimit(false);
+    setAccounts(null);
+    setShowAccount(true);
+    fetch('/api/ledger/accounts')
+      .then(res => { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
+      .then((data: { accounts: LedgerOption[]; canManage: boolean }) => { setAccounts(data.accounts.filter(a => a.isActive)); setCanOverride(Boolean(data.canManage)); })
+      .catch(() => { setAccounts([]); setAccountError('Could not load your customers. You can still add a new one, or close this and try again.'); });
+  };
+
+  // Who the typed ID is, and (when it is not an ID) which customers the typed name or phone could mean.
+  const typed = codeInput.trim();
+  const matched = accounts?.find(a => String(a.code) === typed) ?? null;
+  const suggestions = !matched && typed.length >= 2 && !/^\d{4}$/.test(typed)
+    ? (accounts ?? []).filter(a => a.name.toLowerCase().includes(typed.toLowerCase()) || (/\d/.test(typed) && a.phone.includes(typed.replace(/\D/g, '')))).slice(0, 5)
+    : [];
+
+  const chargeToAccount = async () => {
+    if (!selected || charging) return;
+    if (!addingCustomer && !matched) return;
+    setCharging(true);
+    setAccountError('');
+    try {
+      let id = matched?.id ?? '';
+      let code = matched?.code ?? 0;
+      if (addingCustomer) {
+        const created = await fetch('/api/ledger/accounts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: newCustomer.name, phone: newCustomer.phone }),
+        });
+        const made = await created.json().catch(() => ({}));
+        if (!created.ok) {
+          setAccountError(created.status < 500 && typeof made.error === 'string' ? made.error : 'Could not add this customer. Nothing was changed, please try again.');
+          return;
+        }
+        id = made.account.id;
+        code = made.account.code;
+      }
+      const res = await fetch(`/api/billing/${selected.id}/charge-to-account`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: id, ...(overrideLimit ? { overrideLimit: true } : {}) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        // A new customer was already added; keep them selected so a retry does not try to add them twice.
+        if (addingCustomer) { setAccounts(prev => [...(prev ?? []), { id, code, name: newCustomer.name.trim(), phone: newCustomer.phone, balance: 0, creditLimit: null, isActive: true }]); setAddingCustomer(false); setCodeInput(String(code)); }
+        setAccountError(res.status < 500 && typeof data.error === 'string' ? data.error : 'Could not put this bill on the account. Nothing was changed, please try again.');
+        return;
+      }
+      setShowAccount(false);
+      setSelectedId(null);
+      setNotice(`${formatCurrency(data.charged)} put on ${data.accountName}'s account (ID ${code}). They now owe ${formatCurrency(data.balance)}.`);
+      fetchBills();
+    } catch {
+      setAccountError('Could not reach the server. Nothing was changed, please try again.');
+    } finally {
+      setCharging(false);
+    }
   };
 
   const postToRoom = async () => {
@@ -475,7 +555,8 @@ export function BillingView({ kind }: { kind: BillKind }) {
   };
 
   const openBills = bills.filter(b => b.status === 'open' || b.status === 'partial');
-  const allPaidBills = bills.filter(b => b.status === 'paid');
+  // Bills put on a customer's account are finished as far as billing goes: what is owed now lives in the ledger.
+  const allPaidBills = bills.filter(b => b.status === 'paid' || b.status === 'on_account');
   const today = new Date().toDateString();
   // Money actually received today, part payments included.
   const collectedToday = bills.flatMap(b => b.payments).filter(p => new Date(p.createdAt).toDateString() === today).reduce((sum, p) => sum + p.amount, 0);
@@ -717,7 +798,7 @@ export function BillingView({ kind }: { kind: BillKind }) {
                           <span>Sub Total:</span>
                           <span>Rs {selected.receipt.subtotal.toFixed(2)}</span>
                         </div>
-                        {(selected.receipt.taxSummary?.filter(g => g.tax > 0) ?? [{ rate: selected.receipt.gstRate ?? 5, tax: selected.receipt.cgst + selected.receipt.sgst }]).map(g => {
+                        {(selected.receipt.taxSummary?.filter(g => g.tax > 0) ?? [{ rate: selected.receipt.gstRate ?? (selected.receipt.subtotal > 0 ? Math.round(((selected.receipt.cgst + selected.receipt.sgst) / selected.receipt.subtotal) * 10000) / 100 : 0), tax: selected.receipt.cgst + selected.receipt.sgst }]).map(g => {
                           const half = splitGst(Math.round(g.tax * 100), false);
                           return (
                             <div key={g.rate} className="pb-1">
@@ -775,8 +856,14 @@ export function BillingView({ kind }: { kind: BillKind }) {
                 </div>
               )}
 
+              {selected.status === 'on_account' && (
+                <p className="mb-4 rounded-lg bg-stone-100 px-4 py-3 text-sm text-ink print:hidden">
+                  Put on {selected.account ? <Link href={`/dashboard/ledger/${selected.account.id}`} className="font-semibold text-amber-deep underline">{selected.account.name}&apos;s account</Link> : 'a customer account'} to be paid later. Payments are recorded there.
+                </p>
+              )}
+
               <div className="space-y-3 print:hidden">
-                {selected.status !== 'paid' && (
+                {selected.status !== 'paid' && selected.status !== 'on_account' && (
                   <>
                     <Button className="w-full" onClick={openPay}>
                       <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
@@ -794,6 +881,13 @@ export function BillingView({ kind }: { kind: BillKind }) {
                       </Button>
                     )}
                   </>
+                )}
+
+                {kind === 'restaurant' && (selected.status === 'open' || selected.status === 'partial') && (
+                  <Button variant="ghost" className="w-full" onClick={openAccount}>
+                    <BookUser className="w-4 h-4" aria-hidden="true" />
+                    Charge to customer account
+                  </Button>
                 )}
 
                 {kind === 'restaurant' && selected.status === 'open' && selected.payments.length === 0 && (
@@ -817,7 +911,7 @@ export function BillingView({ kind }: { kind: BillKind }) {
                   </>
                 )}
 
-                {kind === 'restaurant' && selected.status !== 'paid' && (
+                {kind === 'restaurant' && selected.status !== 'paid' && selected.status !== 'on_account' && (
                   <Link
                     href={`/pay/${selected.id}`}
                     target="_blank"
@@ -997,6 +1091,89 @@ export function BillingView({ kind }: { kind: BillKind }) {
             <div className="mt-6 space-y-3">
               <Button className="w-full" onClick={postToRoom} isLoading={posting} disabled={!roomBillId}>{posting ? 'Charging…' : 'Charge to room'}</Button>
               <Button variant="ghost" className="w-full" onClick={() => setShowRoom(false)} disabled={posting}>Cancel</Button>
+            </div>
+          </>
+        )}
+      </Dialog>
+
+      {/* Charge to a customer account */}
+      <Dialog open={showAccount && !!selected} onClose={() => setShowAccount(false)} labelledBy="account-title" dismissible={!charging} className="p-8 max-w-md w-full max-h-[90vh] overflow-y-auto">
+        {selected && (
+          <>
+            <h2 id="account-title" className="text-2xl font-bold text-ink">Charge to customer account</h2>
+            <p className="text-ink-muted mt-2">
+              Puts {formatCurrency(owed)} on a regular customer&apos;s account. They pay it later and you record that on their ledger page.
+            </p>
+            <div className="mt-5 space-y-4">
+              {accounts === null ? (
+                <p className="text-sm text-ink-muted">Loading customers…</p>
+              ) : !addingCustomer ? (
+                <>
+                  <Input
+                    label="Customer ID"
+                    inputMode="numeric"
+                    autoFocus
+                    maxLength={30}
+                    value={codeInput}
+                    onChange={(e) => { setCodeInput(e.target.value); setAccountError(''); }}
+                    placeholder="4-digit ID, or type a name or phone"
+                  />
+                  {matched && (
+                    <div className="rounded-lg bg-sage-pale px-4 py-3 text-sm text-ink" role="status">
+                      <div className="font-semibold">{matched.name} <span className="font-normal text-ink-muted">· ID {matched.code} · {matched.phone}</span></div>
+                      <div className="text-ink-muted">
+                        {matched.balance > 0 ? `Owes ${formatCurrency(matched.balance)} already` : 'Nothing owed'}
+                        {matched.creditLimit !== null ? ` · limit ${formatCurrency(matched.creditLimit)}` : ''}
+                      </div>
+                    </div>
+                  )}
+                  {!matched && /^\d{4}$/.test(codeInput.trim()) && (
+                    <p role="status" className="rounded-lg bg-amber-pale px-4 py-3 text-sm text-amber-deep">No customer has ID {codeInput.trim()}.</p>
+                  )}
+                  {!matched && suggestions.length > 0 && (
+                    <ul className="space-y-1" aria-label="Matching customers">
+                      {suggestions.map(a => (
+                        <li key={a.id}>
+                          <button type="button" onClick={() => setCodeInput(String(a.code))} className="w-full text-left rounded-lg border border-stone-200 px-3 py-2 text-sm hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber">
+                            <span className="font-medium text-ink">{a.name}</span>
+                            <span className="text-ink-muted"> · ID {a.code} · {a.phone}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <button type="button" onClick={() => { setAddingCustomer(true); setAccountError(''); }} className="text-sm font-medium text-amber-deep hover:underline">
+                    + Add a new customer
+                  </button>
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-sm text-ink-muted">A 4-digit customer ID is given automatically. Use it next time instead of searching.</p>
+                  <Input label="Name" autoFocus value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} maxLength={100} />
+                  <Input label="Mobile number" inputMode="tel" value={newCustomer.phone} onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })} placeholder="10-digit number" />
+                  <button type="button" onClick={() => { setAddingCustomer(false); setAccountError(''); }} className="text-sm font-medium text-amber-deep hover:underline">
+                    Back to customer ID
+                  </button>
+                </div>
+              )}
+              {canOverride && (
+                <label className="flex items-start gap-2 text-sm text-ink-soft cursor-pointer">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-teal-700" checked={overrideLimit} onChange={(e) => setOverrideLimit(e.target.checked)} />
+                  Charge even if it takes them over their credit limit
+                </label>
+              )}
+            </div>
+            {accountError && <p role="alert" className="mt-4 rounded-lg bg-terra-pale px-4 py-3 text-sm text-terra">{accountError}</p>}
+            <div className="mt-6 space-y-3">
+              <Button
+                className="w-full"
+                onClick={chargeToAccount}
+                isLoading={charging}
+                disabled={addingCustomer ? !newCustomer.name.trim() || !newCustomer.phone.trim() : !matched}
+              >
+                {charging ? 'Charging…' : addingCustomer ? 'Add customer and charge' : 'Charge to account'}
+              </Button>
+              <Button variant="ghost" className="w-full" onClick={() => setShowAccount(false)} disabled={charging}>Cancel</Button>
             </div>
           </>
         )}

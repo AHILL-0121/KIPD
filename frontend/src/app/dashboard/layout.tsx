@@ -4,6 +4,8 @@ import { ReactNode, useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { UserButton, useClerk } from '@clerk/nextjs';
+import { RoleAvatar } from '@/components/ui/role-avatar';
+import { RoleTour, ReplayTourButton } from '@/components/ui/role-tour';
 import {
   ChevronRight,
   PanelLeftClose,
@@ -84,7 +86,10 @@ function DashboardShell({ children }: { children: ReactNode }) {
   const tenantName = info?.name || '';
   const userRole: StaffRole = (info?.role as StaffRole) || 'kitchen';
   const userAreas: AccessArea = (info?.areas as AccessArea) || 'both';
-  const userName = info?.userName || '';
+  // Settings the business can switch off. Until tenant info loads (kdsEnabled undefined) everything stays on.
+  const features = { kds: info?.kdsEnabled };
+  // Never show an email address: someone with no name is shown by their role.
+  const userName = info?.userName && !info.userName.includes('@') ? info.userName : '';
   // Only display actual human names in the compact mobile banner; if it's an email address fallback, keep it blank
   const mobileDisplayName = userName && !userName.includes('@') ? userName : '';
 
@@ -201,8 +206,8 @@ function DashboardShell({ children }: { children: ReactNode }) {
   };
 
   // The server refuses these requests anyway; this just stops someone landing on a page that is not theirs.
-  const allowed = canOpen(pathname ?? '', tenantType, userRole, userAreas);
-  const start = landingFor(tenantType, userRole, userAreas);
+  const allowed = canOpen(pathname ?? '', tenantType, userRole, userAreas, features);
+  const start = landingFor(tenantType, userRole, userAreas, features);
 
   const isUnscopedAdmin = Boolean(info?.isPlatformAdmin && !info.id);
 
@@ -218,7 +223,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
     }
   }, [isLoading, isUnscopedAdmin, info, allowed, pathname, start, router]);
 
-  const filteredNav = visibleNav(tenantType, userRole, userAreas);
+  const filteredNav = visibleNav(tenantType, userRole, userAreas, features);
   const groups = navGroups(filteredNav);
 
   // Derive the 4-tab mobile navigation:
@@ -321,6 +326,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
+      <RoleTour role={info?.role ? userRole : null} />
 
       {/* Sidebar - Desktop */}
       <aside
@@ -412,13 +418,20 @@ function DashboardShell({ children }: { children: ReactNode }) {
             {!isCollapsed && <span>{m.nav.collapse}</span>}
           </button>
           <div className={`flex items-center gap-3 px-2 py-1 ${isCollapsed ? 'justify-center' : ''}`}>
-            <UserButton afterSignOutUrl="/sign-in" />
+            <div className="relative w-8 h-8 flex-shrink-0">
+              <RoleAvatar role={userRole} size={32} wiggleOnHover />
+              {/* Clerk menu stays clickable, invisible over the role avatar */}
+              <div className="absolute inset-0 opacity-0 overflow-hidden rounded-full">
+                <UserButton afterSignOutUrl="/sign-in" />
+              </div>
+            </div>
             {!isCollapsed && (
               <>
                 <div className="flex-1 min-w-0 overflow-hidden">
-                  <div className="text-sm font-medium text-ink truncate">{userName || 'User'}</div>
-                  <div className="text-xs text-ink-muted">{roleLabel(userRole)}</div>
+                  <div className="text-sm font-medium text-ink truncate">{userName || roleLabel(userRole)}</div>
+                  {userName && userName !== roleLabel(userRole) && <div className="text-xs text-ink-muted">{roleLabel(userRole)}</div>}
                 </div>
+                <ReplayTourButton />
                 <button
                   onClick={() => signOut(() => router.push('/sign-in'))}
                   title={m.nav.logout}
@@ -524,7 +537,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
             className="hidden md:block sticky top-0 z-30 bg-cream/95 backdrop-blur border-b border-stone-200 px-8 py-2.5"
           >
             <ol className="flex items-center flex-wrap text-sm">
-              {crumbsFor(pathname, tenantType, userRole, userAreas).map((c, i, all) => {
+              {crumbsFor(pathname, tenantType, userRole, userAreas, features).map((c, i, all) => {
                 const last = i === all.length - 1;
                 return (
                   <li key={`${c.href}-${i}`} className="flex items-center">
@@ -649,7 +662,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
                 {tenantName || 'Property Menu'}
               </h2>
               <p className="text-xs text-ink-muted mt-0.5 truncate">
-                {userName ? `${userName} (${roleLabel(userRole)})` : roleLabel(userRole)}
+                {userName && userName !== roleLabel(userRole) ? `${userName} (${roleLabel(userRole)})` : roleLabel(userRole)}
               </p>
             </div>
             <button

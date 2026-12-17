@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Package, Receipt } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { formatCurrency } from '@/lib/currency';
-import { orderStatus } from '@/lib/order-status';
+import { canMarkServed, orderStatus } from '@/lib/order-status';
 import type { Order } from './types';
 
 interface TakeawayCardProps {
@@ -14,6 +14,8 @@ interface TakeawayCardProps {
   index: number;
   onSettle: (order: Order) => void;
   onUpdateStatus: (orderId: string, status: string) => void;
+  /** False when the business has no Kitchen Display: orders can then be handed over straight away. */
+  kdsEnabled?: boolean;
 }
 
 export function TakeawayCard({
@@ -21,6 +23,7 @@ export function TakeawayCard({
   index,
   onSettle,
   onUpdateStatus,
+  kdsEnabled = true,
 }: TakeawayCardProps) {
   return (
     <Card hover={false}>
@@ -67,7 +70,7 @@ export function TakeawayCard({
         ))}
       </div>
       <div className="flex gap-2 pt-3 border-t border-stone-200 mt-auto">
-        {order.status === 'ready' && (
+        {canMarkServed(order.status, kdsEnabled) && (
           <Button
             size="sm"
             variant="sage"

@@ -1,21 +1,10 @@
-import { KipBell, KipFigure, KipStyles } from './Kip';
+import { Kip3D } from './Kip3D';
 
-/** Kip for the sign-in and sign-up side panels. The float and shadow come from auth.css (.kipd-kip). */
+/** The owl for the sign-in and sign-up side panels. */
 export function KipAuthMascot() {
   return (
-    <svg
-      className="kipd-kip kip-svg"
-      width="230"
-      height="230"
-      viewBox="-6 -6 212 212"
-      fill="none"
-      role="img"
-      aria-label="Kip the bellhop owl"
-    >
-      <KipStyles />
-      <KipFigure mood="happy" hat="bellhop" rightWing="bell">
-        <g transform="translate(188 126)"><KipBell /></g>
-      </KipFigure>
-    </svg>
+    <div className="kipd-kip" role="img" aria-label="The KIPD owl">
+      <Kip3D size={220} greet hidesFromPasswords />
+    </div>
   );
 }

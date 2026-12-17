@@ -5,6 +5,7 @@ import { bills, guests, menuCategories, menuItems, orderItems, orders } from '@/
 import { ROLES, requireTenant } from '@/lib/auth';
 import { badRequest, handleError } from '@/lib/http';
 import { RANGES, buildPeriod, type Range } from '@/lib/periods';
+import { getTaxSettings } from '@/lib/tax-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,6 +91,7 @@ export async function GET(request: NextRequest) {
           invoiceNumber: bills.invoiceNumber,
           createdAt: bills.createdAt,
           totalAmount: bills.totalAmount,
+          breakdown: bills.itemsBreakdown,
           status: bills.status,
           guestName: guests.name,
           guestPhone: guests.phone,
@@ -113,23 +115,27 @@ export async function GET(request: NextRequest) {
         'Guest Name',
         'Guest Phone',
         'Total Amount (INR)',
-        'Estimated Taxable (INR)',
-        'Estimated CGST (INR)',
-        'Estimated SGST (INR)',
+        'Taxable (INR)',
+        'CGST (INR)',
+        'SGST (INR)',
         'Status',
       ];
       const csvLines = [headers.join(',')];
+      const foodRate = (await getTaxSettings(tenantId)).foodGstPercent / 100;
 
       for (const row of rows) {
         const d = new Date(row.createdAt);
         const dateStr = d.toISOString().split('T')[0];
         const total = Number(row.totalAmount);
-        // Room standard GST is 12% (6% CGST + 6% SGST) or food standard 5% (2.5% CGST + 2.5% SGST)
-        const rate = row.kind === 'stay' ? 0.12 : 0.05;
-        const taxable = Number((total / (1 + rate)).toFixed(2));
-        const totalGst = Number((total - taxable).toFixed(2));
-        const cgst = (totalGst / 2).toFixed(2);
-        const sgst = (totalGst / 2).toFixed(2);
+        // The tax the bill was actually charged, from its own lines. A bill that has none (an older one) is worked out
+        // from the food GST rate in Settings; an older stay bill with no tax lines is reported with no GST.
+        const b = (row.breakdown ?? {}) as { subtotal?: number; cgst?: number; sgst?: number };
+        const hasTaxLines = b.cgst !== undefined && b.sgst !== undefined && b.subtotal !== undefined;
+        const rate = row.kind === 'stay' ? 0 : foodRate;
+        const taxable = hasTaxLines ? Number(b.subtotal) : Number((total / (1 + rate)).toFixed(2));
+        const totalGst = hasTaxLines ? Number(b.cgst) + Number(b.sgst) : Number((total - taxable).toFixed(2));
+        const cgst = hasTaxLines ? Number(b.cgst).toFixed(2) : (totalGst / 2).toFixed(2);
+        const sgst = hasTaxLines ? Number(b.sgst).toFixed(2) : (totalGst / 2).toFixed(2);
 
         csvLines.push(
           [

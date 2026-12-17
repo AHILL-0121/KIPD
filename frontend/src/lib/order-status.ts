@@ -24,9 +24,19 @@ export const ORDER_STATUS: Record<string, { label: string; tone: StatusTone }> =
   preparing: { label: 'Preparing', tone: 'stone' },
   ready: { label: 'Ready', tone: 'sage' },
   served: { label: 'Served', tone: 'stone' },
-  closed: { label: 'Paid', tone: 'stone' },
+  // A closed order has been handed to billing. That says nothing about payment: the bill may be unpaid, part paid, or put on a customer's account.
+  closed: { label: 'Billed', tone: 'stone' },
   cancelled: { label: 'Cancelled', tone: 'terra' },
 };
+
+/**
+ * When may staff mark an order served? Normally once the kitchen has marked it ready. A business without a Kitchen Display
+ * has no one to mark it ready, so the waiter may serve it at any point after it is placed.
+ */
+export function canMarkServed(status: string, kdsEnabled = true) {
+  if (status === 'ready') return true;
+  return !kdsEnabled && (status === 'new' || status === 'acknowledged' || status === 'preparing');
+}
 
 export function orderStatus(status: string) {
   return ORDER_STATUS[status] ?? { label: status.charAt(0).toUpperCase() + status.slice(1), tone: 'stone' as StatusTone };

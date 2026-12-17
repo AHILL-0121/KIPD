@@ -12,6 +12,7 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { formatCurrency } from '@/lib/currency';
 import { useLive } from '@/lib/use-live';
 import { orderStatus } from '@/lib/order-status';
+import { billStatus } from '@/lib/bill-status';
 import { useTenantInfo } from '@/contexts/tenant-context';
 import { useAppLocale, useAppMessages, type Locale } from '@/components/ui/i18n-provider';
 
@@ -35,6 +36,9 @@ interface DashboardStats {
   activeOrders: number;
   todayRevenue: number;
   weekRevenue: number;
+  /** Sales today put on customer accounts (not cash), and what is still unpaid in billing. */
+  onAccountToday?: number;
+  toCollect?: number;
   arrivals?: any[];
   recentOrders?: any[];
   hasProperties: boolean;
@@ -272,7 +276,11 @@ export default function DashboardPage() {
           icon={<IndianRupee className="w-5 h-5" aria-hidden="true" />}
           value={formatCurrency(stats.todayRevenue)}
           label={m.dashboard.collectedToday}
-          note={`${formatCurrency(stats.weekRevenue)} ${m.dashboard.last7Days}`}
+          note={[
+            `${formatCurrency(stats.weekRevenue)} ${m.dashboard.last7Days}`,
+            (stats.onAccountToday ?? 0) > 0 ? `${formatCurrency(stats.onAccountToday ?? 0)} put on customer accounts today` : '',
+            (stats.toCollect ?? 0) > 0 ? `${formatCurrency(stats.toCollect ?? 0)} unpaid in billing` : '',
+          ].filter(Boolean).join(' · ')}
         />
       </div>
 
@@ -322,7 +330,8 @@ export default function DashboardPage() {
             <div className="mt-6 space-y-3">
               {stats.recentOrders && stats.recentOrders.length > 0 ? (
                 stats.recentOrders.map((order: any, index: number) => {
-                  const status = orderStatus(order.status);
+                  // A closed order has gone to billing: show what happened to its bill, not "paid".
+                  const status = order.status === 'closed' && order.billStatus ? billStatus(order.billStatus) : orderStatus(order.status);
                   return (
                     <div key={order.id ?? index} className="flex items-center justify-between gap-3 p-3 bg-cream rounded-xl">
                       <div className="min-w-0">

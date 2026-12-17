@@ -14,6 +14,8 @@ export interface TenantInfo {
   isPlatformAdmin?: boolean;
   impersonating?: boolean;
   impersonateExpiresAt?: number | null;
+  /** False when the business has switched its Kitchen Display off (Settings > Kitchen). Missing means on. */
+  kdsEnabled?: boolean;
   outlets: { id: string; name: string }[];
 }
 

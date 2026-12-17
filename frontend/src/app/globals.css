@@ -258,3 +258,51 @@ body:has(button:hover) #cursor-ring {
     transition-duration: 0.01ms !important;
   }
 }
+/* Role owl avatars: Duolingo-style idle life. Pop in, breathe, tilt, and hop now and then. */
+.owl-anim { display: inline-block; transform-origin: 50% 100%; animation: owl-pop .6s cubic-bezier(.2,.9,.3,1.4) both, owl-idle 6s ease-in-out .6s infinite; }
+.owl-anim > img { animation: owl-breathe 3s ease-in-out infinite; transform-origin: 50% 100%; }
+.owl-hover:hover { animation: owl-wiggle .6s ease-in-out; }
+.owl-anim:hover { animation: owl-wiggle .6s ease-in-out; }
+.owl-spark { position: absolute; width: 10px; height: 10px; background: #F2B83A; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: owl-twinkle 2.4s ease-in-out infinite; }
+@keyframes owl-pop { 0% { transform: scale(0) rotate(-20deg); opacity: 0 } 70% { transform: scale(1.12) rotate(4deg); opacity: 1 } 100% { transform: scale(1) rotate(0); opacity: 1 } }
+@keyframes owl-idle {
+  0%, 62%, 100% { transform: translateY(0) rotate(0) }
+  68% { transform: translateY(-14%) scale(.96, 1.06) }
+  74% { transform: translateY(0) scale(1.06, .93) }
+  80% { transform: translateY(-5%) scale(1) }
+  86% { transform: translateY(0) scale(1.02, .98) }
+  30% { transform: rotate(-4deg) }
+  45% { transform: rotate(4deg) }
+}
+@keyframes owl-breathe { 0%, 100% { transform: scale(1, 1) } 50% { transform: scale(1.025, .975) } }
+@keyframes owl-wiggle { 0%, 100% { transform: rotate(0) } 25% { transform: rotate(-9deg) } 50% { transform: rotate(8deg) } 75% { transform: rotate(-4deg) } }
+@keyframes owl-twinkle { 0%, 100% { opacity: .2; transform: scale(.6) } 50% { opacity: 1; transform: scale(1.1) } }
+.owl-shake { animation: owl-shake 3.5s ease-in-out infinite; }
+@keyframes owl-shake { 0%, 70%, 100% { transform: rotate(0) } 74% { transform: rotate(-5deg) } 78% { transform: rotate(5deg) } 82% { transform: rotate(-4deg) } 86% { transform: rotate(3deg) } 90% { transform: rotate(0) } }
+
+/* Cartoon effects around the 3D owl (see Kip3D). */
+.kip-fx { position: absolute; inset: 0; pointer-events: none; font-weight: 800; line-height: 1; }
+.kip-fx i { position: absolute; font-style: normal; opacity: 0; left: calc(68% + var(--i) * 9%); top: calc(26% - var(--i) * 7%); animation: kip-rise 1.8s ease-out calc(var(--i) * .45s) infinite; }
+.kip-fx-question { color: #0B6B6F; }
+.kip-fx-exclaim { color: #AE231B; }
+.kip-fx-exclaim i { left: calc(74% + var(--i) * 7%); top: calc(12% + var(--i) * 3%); animation: kip-pop 1s ease-out calc(var(--i) * .08s) both; }
+.kip-fx-zzz { color: #5B6678; }
+.kip-fx-hearts { color: #E8506E; }
+.kip-fx-notes { color: #0B6B6F; }
+.kip-fx-notes i:nth-child(2), .kip-fx-hearts i:nth-child(2) { left: 12%; }
+.kip-fx-tears i, .kip-fx-sweat i { width: .4em; height: .6em; border-radius: 50% / 65% 65% 35% 35%; background: #5BB8E8; animation: kip-drop 1.1s ease-in calc(var(--i) * .35s) infinite; }
+.kip-fx-tears i { top: 46%; left: 33%; }
+.kip-fx-tears i:nth-child(2) { left: 63%; }
+.kip-fx-tears i:nth-child(3) { left: 31%; }
+.kip-fx-sweat i { top: 20%; left: 75%; }
+.kip-fx-sweat i:nth-child(n+2) { display: none; }
+.kip-fx-dizzy { color: #F2B83A; }
+.kip-fx-dizzy i { left: 46%; top: 12%; opacity: 1; animation: kip-orbit 1.2s linear calc(var(--i) * -.4s) infinite; }
+.kip-fx-confetti i { width: .35em; height: .55em; left: calc(var(--i) * 7%); top: 0; background: #F2B83A; animation: kip-fall 1.6s ease-in calc(var(--i) * -.23s) infinite; }
+.kip-fx-confetti i:nth-child(3n) { background: #0B6B6F; }
+.kip-fx-confetti i:nth-child(3n+1) { background: #E8506E; }
+@keyframes kip-rise { 0% { opacity: 0; transform: translateY(.4em) scale(.5) } 30% { opacity: 1 } 100% { opacity: 0; transform: translateY(-1.2em) scale(1.15) } }
+@keyframes kip-pop { 0% { opacity: 0; transform: scale(0) } 40% { opacity: 1; transform: scale(1.5) } 100% { opacity: 1; transform: scale(1) } }
+@keyframes kip-drop { 0% { opacity: 0; transform: translateY(0) } 20% { opacity: 1 } 100% { opacity: 0; transform: translateY(2.4em) } }
+@keyframes kip-orbit { 0%, 100% { transform: translate(2em, 0) } 25% { transform: translate(0, .6em) } 50% { transform: translate(-2em, 0) } 75% { transform: translate(0, -.6em) } }
+@keyframes kip-fall { 0% { opacity: 0; transform: translateY(0) rotate(0) } 15% { opacity: 1 } 100% { opacity: 0; transform: translateY(6.5em) rotate(540deg) } }

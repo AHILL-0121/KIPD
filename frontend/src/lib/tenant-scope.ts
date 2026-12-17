@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/db';
 import {
-  bills, bookings, ingredients, menuCategories, menuItems, orders, outlets, properties, roomTypes, rooms, tables,
+  bills, bookings, ingredients, ledgerAccounts, menuCategories, menuItems, orders, outlets, properties, roomTypes, rooms, tables,
 } from '@/db/schema';
 import { assertUuid, notFound } from '@/lib/http';
 
@@ -89,4 +89,10 @@ export async function firstProperty(tenantId: string) {
 export async function ownedMenuItems(tenantId: string, ids: string[]) {
   if (ids.length === 0) return [];
   return db.select().from(menuItems).where(and(inArray(menuItems.id, ids), eq(menuItems.tenantId, tenantId)));
+}
+
+export async function ownedLedgerAccount(tenantId: string, id: unknown) {
+  assertUuid(id, 'Customer account');
+  return first(await db.select().from(ledgerAccounts)
+    .where(and(eq(ledgerAccounts.id, id as string), eq(ledgerAccounts.tenantId, tenantId))).limit(1), 'Customer account');
 }

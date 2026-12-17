@@ -28,6 +28,8 @@ const TENANT_TABLES = [
   'ingredients',
   'recipe_items',
   'upi_payment_intents',
+  'ledger_accounts',
+  'ledger_entries',
 ];
 
 describe('Postgres Row-Level Security (migration 0014)', () => {

@@ -1,4 +1,7 @@
 // Illustration Components
+export { Kip3D } from './Kip3D';
+export { hatForRole } from './kipHat';
+export type { KipMood, KipHat } from './Kip3D';
 export { KipdIllustration } from './KipdIllustration';
 export type { KipdScene } from './KipdIllustration';
 

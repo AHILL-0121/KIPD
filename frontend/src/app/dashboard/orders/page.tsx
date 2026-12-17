@@ -27,6 +27,8 @@ import { TableDetailDrawer } from '@/components/orders/table-detail-drawer';
 export default function OrdersPage() {
   const m = useAppMessages();
   const { info } = useTenantInfo();
+  // Without a Kitchen Display nothing marks an order ready, so staff may serve it straight away.
+  const kdsEnabled = info?.kdsEnabled !== false;
   const outlets = info?.outlets ?? [];
   const [selectedOutletId, setSelectedOutletId] = useState<string>('all');
   const outletQs = selectedOutletId !== 'all' ? `?outletId=${selectedOutletId}` : '';
@@ -588,6 +590,7 @@ export default function OrdersPage() {
                       onAddMore={openNewOrder}
                       onSettle={setCheckoutTable}
                       onUpdateStatus={updateOrderStatus}
+                kdsEnabled={kdsEnabled}
                     />
                   </div>
                 ))}
@@ -615,6 +618,7 @@ export default function OrdersPage() {
                 index={i}
                 onSettle={setCheckoutTakeaway}
                 onUpdateStatus={updateOrderStatus}
+                kdsEnabled={kdsEnabled}
               />
             ))}
           </div>
@@ -649,6 +653,7 @@ export default function OrdersPage() {
                       index={i}
                       onSettle={setCheckoutTakeaway}
                       onUpdateStatus={updateOrderStatus}
+                kdsEnabled={kdsEnabled}
                     />
                   ))}
                 </div>
@@ -672,6 +677,7 @@ export default function OrdersPage() {
                       onAddMore={openNewOrder}
                       onSettle={setCheckoutTable}
                       onUpdateStatus={updateOrderStatus}
+                kdsEnabled={kdsEnabled}
                     />
                   ))}
                 </div>
@@ -732,6 +738,7 @@ export default function OrdersPage() {
         onAddMore={openNewOrder}
         onSettle={setCheckoutTable}
         onUpdateStatus={updateOrderStatus}
+                kdsEnabled={kdsEnabled}
         canMerge={tableOptions.length > 1}
         onMergeTable={openMergeModal}
       />
